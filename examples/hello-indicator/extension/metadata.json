@@ -1,0 +1,8 @@
+{
+  "uuid": "hello-indicator@johanan-23.github.io",
+  "name": "Hello Indicator",
+  "description": "A top-bar button with a counter. The worked example for the gnome-extension-skill test kit.",
+  "shell-version": ["50", "51"],
+  "url": "https://github.com/johanan-23/gnome-extension-skill",
+  "settings-schema": "org.gnome.shell.extensions.hello-indicator"
+}

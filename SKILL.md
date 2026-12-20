@@ -1,12 +1,15 @@
 ---
 name: gnome-extension-skill
 description: >-
-  Create, package, and prepare any GNOME Shell extension for
+  Create, test, package, and prepare any GNOME Shell extension for
   extensions.gnome.org. Use when scaffolding an extension, writing
   extension.js or prefs.js, adding a GSettings schema, choosing
-  shell-version, building the upload zip, running shexli, or checking
-  what EGO review rejects. Covers session mode versus the preferences
-  process, GI imports, enable/disable cleanup, and the zip layout.
+  shell-version, building the upload zip, running shexli, checking what
+  EGO review rejects, setting up tests or CI for an extension, running
+  it in a headless GNOME Shell, clicking through it to find UI bugs, or
+  gating a release on preflight. Covers session mode versus the
+  preferences process, GI imports, enable/disable cleanup, the zip
+  layout, and a test kit that drives the real Shell with real input.
 ---
 
 # GNOME Shell extensions
@@ -227,6 +230,46 @@ treated as unread generated code.
 the prompt. `--password` and `--password-file` leak into logs, the
 environment, or the filesystem. This skill does not upload.
 
+## 7. Test it in a real Shell, and gate on preflight
+
+An extension cannot be tested with mocks. Test it in a headless
+GNOME Shell with real input, and let one command decide whether a change
+can merge, ship or be uploaded. The kit in [`templates/`](templates/)
+does both. [`examples/hello-indicator/`](examples/hello-indicator/) is a
+worked example.
+
+```sh
+bash templates/install.sh /path/to/repo    # extension in repo/extension/
+cd /path/to/repo && npm install
+# edit tests/ui/config.js and tests/ui/adapter.js, match ci.yml to shell-version
+bash tools/preflight.sh
+```
+
+- `tools/headless-shell.sh` starts a throwaway headless Shell with the
+  **upload zip** installed, apart from your desktop. Drive it with `run`,
+  `click`, `type`, `key`, `tree`, `shot`, `lock` and `log`. This is how an
+  agent explores an extension and finds UI bugs: look (screenshot, then
+  Read it), act like a person, look again, read the log, push the edges.
+- `npm run test:ui` runs `tests/ui/*.test.js` against it. The kit's
+  generic tests already check what review cares about. Disable must
+  remove everything enable added, no code may run from settings changes
+  after disable, ten fast cycles must leave nothing behind, locking must
+  behave, and the preferences must open with a control for every setting.
+  Any `JS ERROR` or warning in the Shell log fails the test that caused it.
+- `tools/preflight.sh` runs ESLint, unit tests, ShellCheck, the schema,
+  the zip build, the review rules with shexli, the CI matrix check and the
+  UI suite. CI runs the same script once per `shell-version`.
+- `tools/mutation-check.py` plants known bugs and reports whether the
+  tests catch each one.
+
+When you change an extension: write or update the UI test first, make
+the change, run `npm run test:ui`, then Read the screenshots in
+`tests/ui/output/`, then run preflight. A change a user can see needs a
+test that clicks, drags or types it.
+
+Details, the `T` API, traps and limits: [reference/testing.md](reference/testing.md).
+The gate, CI and mutation checks: [reference/preflight.md](reference/preflight.md).
+
 ## What was checked
 
 Fetched 2026-11-08:
@@ -239,6 +282,14 @@ Fetched 2026-11-08:
 - PyPI `shexli` 0.2.1 (uploaded 2026-04-10) and a local run
 - <https://release.gnome.org/51/>
 - skills.sh layout, recorded in [PUBLISH.md](PUBLISH.md)
+
+Run 2026-12-20 on GNOME Shell 51.1 (Fedora 45, Node 26, shexli 0.2.1):
+the test kit installed into `examples/hello-indicator` with
+`templates/install.sh`. `tools/preflight.sh` passed every step, with
+ShellCheck run from its container image. The UI suite had 10 tests, and
+`tools/mutation-check.py` caught 4 of 4 planted bugs. GNOME 50 and the CI
+workflow were not run for the kit itself; the same machinery runs on
+both in the Sticky Notes extension's CI.
 
 The logged-in upload form at <https://extensions.gnome.org/upload/>
 did not render its instructions. Zip checks below come from the
